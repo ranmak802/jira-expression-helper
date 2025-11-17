@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<title>Jira Expression Evaluator</title>
+	<link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+	<div id="app">
+		<aside class="sidebar">
+			<header>
+				<h1>Expressions</h1>
+				<button id="newExprBtn" class="btn primary">＋ New</button>
+			</header>
+			<ul id="exprList" class="expr-list"></ul>
+		</aside>
+
+		<main class="content">
+			<section id="editorPanel" class="panel hidden">
+				<div class="row">
+					<input id="exprName" class="input title" placeholder="Expression name" />
+				</div>
+				<div class="grid-2">
+					<div>
+						<label>Code</label>
+						<textarea id="exprCode" class="code" spellcheck="false" placeholder="Enter Jira Expression..."></textarea>
+					</div>
+					<div>
+						<label>Parsed code</label>
+						<pre id="parsedCode" class="code parsed"></pre>
+					</div>
+				</div>
+				<div id="description-section" class="row">
+					<label>Description</label>
+					<textarea id="exprDesc" class="input" placeholder="Optional"></textarea>
+				</div>
+
+				<div class="row">
+					<div class="flex between">
+						<h2>Tests</h2>
+						<button id="addTestBtn" class="btn">＋ Add test</button>
+					</div>
+					<div id="fallback" class="fallback hidden"></div>
+					<table id="testsTable" class="tests">
+						<thead>
+							<tr>
+								<th>Remove</th>
+								<th>Issue key</th>
+								<th>Expected</th>
+								<th>Test name</th>
+								<th>Result</th>
+							</tr>
+						</thead>
+						<tbody></tbody>
+					</table>
+					<div class="flex between">
+						<button id="run-button" class="btn" onclick="runEvaluate()">Run</button>
+					</div>
+				</div>
+			</section>
+
+			<section id="emptyPanel" class="panel">
+				<p>Select or create an expression to get started.</p>
+			</section>
+		</main>
+	</div>
+	<script src="/static/app.js"></script>
+</body>
+</html>
