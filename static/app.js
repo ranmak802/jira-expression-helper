@@ -13,6 +13,7 @@ function debounce(fn, wait=450) {
 const state = {
 	currentId: null,
 	pendingEval: null,
+	jqlMode: false,
 };
 
 async function api(path, opts={}) {
@@ -51,9 +52,22 @@ async function selectExpr(id, liEl=null) {
 	qs('#exprDesc').value = data.expression.description || '';
 	qs('#exprCode').value = data.expression.code || '';
 
+	// Track JQL mode and update button visibility
+	state.jqlMode = data.expression.jql_mode || false;
+	updateTestButtonsVisibility();
+
 	await updateParsed();
 	renderTests(data.tests);
 	debouncedEvaluate();
+}
+
+function updateTestButtonsVisibility() {
+	const testButtons = qs('#testButtons');
+	if (state.jqlMode) {
+		testButtons.classList.add('hidden');
+	} else {
+		testButtons.classList.remove('hidden');
+	}
 }
 
 function renderTests(tests) {
@@ -65,10 +79,12 @@ function renderTests(tests) {
 function rowForTest(t) {
 	const tr = document.createElement('tr');
 	tr.dataset.id = t.id;
+	const isFromJql = t.from_jql || false;
+	const disabledAttr = isFromJql ? 'disabled' : '';
 	tr.innerHTML = `
 		<td><button class="btn delbtn" title="Remove">－</button></td>
 		<td><input type="text" class="text-issue-key" value="${t.issue_key}" /></td>
-		<td style="text-align:center"><input type="checkbox" ${t.expected_result ? 'checked' : ''} /></td>
+		<td style="text-align:center"><input type="checkbox" ${t.expected_result ? 'checked' : ''} ${disabledAttr} /></td>
 		<td><input type="text" class="text-test-name" value="${t.test_name || ''}" /></td>
 		<td class="result small">—</td>
 	`;
@@ -85,10 +101,12 @@ function rowForTest(t) {
 		await api(`/api/tests/${t.id}`, { method: 'PUT', body: { issue_key: issueInput.value } });
 		debouncedEvaluate();
 	});
-	expectedCb.addEventListener('change', async () => {
-		await api(`/api/tests/${t.id}`, { method: 'PUT', body: { expected_result: expectedCb.checked } });
-		debouncedEvaluate();
-	});
+	if (!isFromJql) {
+		expectedCb.addEventListener('change', async () => {
+			await api(`/api/tests/${t.id}`, { method: 'PUT', body: { expected_result: expectedCb.checked } });
+			debouncedEvaluate();
+		});
+	}
 	nameInput.addEventListener('change', async () => {
 		await api(`/api/tests/${t.id}`, { method: 'PUT', body: { test_name: nameInput.value } });
 	});
@@ -101,6 +119,56 @@ async function addTest() {
 	if (!key) return;
 	const t = await api(`/api/expressions/${state.currentId}/tests`, { method: 'POST', body: { issue_key: key, expected_result: false, test_name: '' } });
 	qs('#testsTable tbody').appendChild(rowForTest(t));
+}
+
+function openJqlModal() {
+	const modal = qs('#jqlModal');
+	modal.classList.remove('hidden');
+	// Clear previous values
+	qs('#jqlTrueQuery').value = '';
+	qs('#jqlTrueHelp').value = '';
+	qs('#jqlFalseQuery').value = '';
+	qs('#jqlFalseHelp').value = '';
+}
+
+function closeJqlModal() {
+	const modal = qs('#jqlModal');
+	modal.classList.add('hidden');
+}
+
+async function submitJqlSource() {
+	if (!state.currentId) return;
+
+	const jqlTrueQuery = qs('#jqlTrueQuery').value.trim();
+	const jqlTrueHelp = qs('#jqlTrueHelp').value.trim();
+	const jqlFalseQuery = qs('#jqlFalseQuery').value.trim();
+	const jqlFalseHelp = qs('#jqlFalseHelp').value.trim();
+
+	if (!jqlTrueQuery || !jqlFalseQuery) {
+		alert('Both JQL queries are required');
+		return;
+	}
+
+	try {
+		const data = await api(`/api/expressions/${state.currentId}/source-jql`, {
+			method: 'POST',
+			body: {
+				jql_true_query: jqlTrueQuery,
+				jql_true_help: jqlTrueHelp,
+				jql_false_query: jqlFalseQuery,
+				jql_false_help: jqlFalseHelp,
+			},
+		});
+
+		// Update state and UI
+		state.jqlMode = true;
+		updateTestButtonsVisibility();
+		renderTests(data.tests);
+		closeJqlModal();
+		debouncedEvaluate();
+	} catch (err) {
+		alert(`Error fetching issues: ${err.message}`);
+	}
 }
 
 async function updateParsed() {
@@ -166,7 +234,14 @@ window.addEventListener('DOMContentLoaded', async () => {
 		if (li) li.click();
 	});
 	qs('#addTestBtn').addEventListener('click', addTest);
+	qs('#sourceJqlBtn').addEventListener('click', openJqlModal);
+	qs('#jqlCancelBtn').addEventListener('click', closeJqlModal);
+	qs('#jqlSubmitBtn').addEventListener('click', submitJqlSource);
 	qs('#exprCode').addEventListener('input', () => { debouncedParsed(); debouncedEvaluate(); debouncedPersist(); });
 	qs('#exprName').addEventListener('input', debouncedPersist);
 	qs('#exprDesc').addEventListener('input', debouncedPersist);
+	// Close modal on background click
+	qs('#jqlModal').addEventListener('click', (e) => {
+		if (e.target.id === 'jqlModal') closeJqlModal();
+	});
 });

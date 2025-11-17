@@ -30,6 +30,11 @@ class Expression(db.Model):
 	name: str = db.Column(db.String(200), unique=True, nullable=False)
 	code: str = db.Column(db.Text, default="", nullable=False)
 	description: str = db.Column(db.Text, default="", nullable=False)
+	jql_mode: bool = db.Column(db.Boolean, default=False, nullable=False)
+	jql_true_query: str = db.Column(db.Text, default="", nullable=False)
+	jql_true_help: str = db.Column(db.Text, default="", nullable=False)
+	jql_false_query: str = db.Column(db.Text, default="", nullable=False)
+	jql_false_help: str = db.Column(db.Text, default="", nullable=False)
 
 	def to_dict(self) -> dict:
 		return {
@@ -37,6 +42,11 @@ class Expression(db.Model):
 			"name": self.name,
 			"code": self.code,
 			"description": self.description,
+			"jql_mode": bool(self.jql_mode),
+			"jql_true_query": self.jql_true_query,
+			"jql_true_help": self.jql_true_help,
+			"jql_false_query": self.jql_false_query,
+			"jql_false_help": self.jql_false_help,
 		}
 
 class Test(db.Model):
@@ -47,6 +57,7 @@ class Test(db.Model):
 	issue_key: str = db.Column(db.String(64), nullable=False)
 	expected_result: bool = db.Column(db.Boolean, default=False, nullable=False)
 	test_name: str = db.Column(db.String(200), default="", nullable=False)
+	from_jql: bool = db.Column(db.Boolean, default=False, nullable=False)
 
 	expression = db.relationship(
 		Expression,
@@ -60,6 +71,7 @@ class Test(db.Model):
 			"issue_key": self.issue_key,
 			"expected_result": bool(self.expected_result),
 			"test_name": self.test_name,
+			"from_jql": bool(self.from_jql),
 		}
 
 # ------------------------------
@@ -167,6 +179,40 @@ def evaluate_request(issue_key: str, expression: str, timeout: float = 20.0) -> 
 	except Exception:
 		return {"error": True, "status": resp.status_code, "body": resp.text}
 
+def fetch_issues_from_jql(jql: str, max_results: int = 20, timeout: float = 20.0) -> list[str]:
+	"""Fetch issue keys from Jira using JQL. Returns list of issue keys."""
+	instance = os.getenv("INSTANCE_NAME", "").strip()
+	if not instance:
+		raise RuntimeError("Missing INSTANCE_NAME env var (e.g., company.atlassian.net)")
+	url = f"https://{instance}.atlassian.net/rest/api/3/search"
+	resp = requests.get(
+		url=url,
+		headers={
+			"Accept": "application/json",
+			"Authorization": auth_header(),
+		},
+		params={
+			"jql": jql,
+			"maxResults": max_results,
+			"fields": "key",
+		},
+		timeout=timeout,
+	)
+	if not resp.ok:
+		try:
+			error_body = resp.json()
+			raise RuntimeError(f"JQL query failed: {error_body}")
+		except Exception as e:
+			if isinstance(e, RuntimeError):
+				raise
+			raise RuntimeError(f"JQL query failed with status {resp.status_code}: {resp.text}")
+	try:
+		data = resp.json()
+		issues = data.get("issues", [])
+		return [issue["key"] for issue in issues]
+	except Exception as e:
+		raise RuntimeError(f"Failed to parse JQL response: {e}")
+
 # ------------------------------
 # Routes: UI
 # ------------------------------
@@ -211,6 +257,16 @@ def update_expression(expr_id: int) -> tuple[dict, int]:
 		e.code = payload.get("code") or ""
 	if "description" in payload:
 		e.description = payload.get("description") or ""
+	if "jql_mode" in payload:
+		e.jql_mode = bool(payload.get("jql_mode"))
+	if "jql_true_query" in payload:
+		e.jql_true_query = payload.get("jql_true_query") or ""
+	if "jql_true_help" in payload:
+		e.jql_true_help = payload.get("jql_true_help") or ""
+	if "jql_false_query" in payload:
+		e.jql_false_query = payload.get("jql_false_query") or ""
+	if "jql_false_help" in payload:
+		e.jql_false_help = payload.get("jql_false_help") or ""
 	db.session.commit()
 	return jsonify(e.to_dict()), 200
 
@@ -257,6 +313,75 @@ def delete_test(test_id: int) -> tuple[dict, int]:
 	db.session.delete(t)
 	db.session.commit()
 	return jsonify({"ok": True}), 200
+
+@app.post("/api/expressions/<int:expr_id>/source-jql")
+def source_via_jql(expr_id: int) -> tuple[dict, int]:
+	"""
+	Source tests via JQL queries.
+	Expects: {
+		"jql_true_query": "...",
+		"jql_true_help": "...",
+		"jql_false_query": "...",
+		"jql_false_help": "..."
+	}
+	"""
+	e = Expression.query.get_or_404(expr_id)
+	payload = request.get_json(force=True) or {}
+
+	jql_true = payload.get("jql_true_query", "").strip()
+	jql_true_help = payload.get("jql_true_help", "").strip()
+	jql_false = payload.get("jql_false_query", "").strip()
+	jql_false_help = payload.get("jql_false_help", "").strip()
+
+	if not jql_true or not jql_false:
+		return jsonify({"error": "Both JQL queries are required"}), 400
+
+	# Fetch issues from both queries
+	try:
+		true_issues = fetch_issues_from_jql(jql_true, max_results=20)
+		false_issues = fetch_issues_from_jql(jql_false, max_results=20)
+	except RuntimeError as ex:
+		return jsonify({"error": str(ex)}), 400
+
+	# Delete existing JQL-sourced tests for this expression
+	Test.query.filter_by(expression_id=expr_id, from_jql=True).delete()
+
+	# Create new tests from true query
+	for issue_key in true_issues:
+		t = Test(
+			expression_id=expr_id,
+			issue_key=issue_key,
+			expected_result=True,
+			test_name=jql_true_help,
+			from_jql=True,
+		)
+		db.session.add(t)
+
+	# Create new tests from false query
+	for issue_key in false_issues:
+		t = Test(
+			expression_id=expr_id,
+			issue_key=issue_key,
+			expected_result=False,
+			test_name=jql_false_help,
+			from_jql=True,
+		)
+		db.session.add(t)
+
+	# Update expression with JQL mode and queries
+	e.jql_mode = True
+	e.jql_true_query = jql_true
+	e.jql_true_help = jql_true_help
+	e.jql_false_query = jql_false
+	e.jql_false_help = jql_false_help
+
+	db.session.commit()
+
+	# Return updated expression and tests
+	return jsonify({
+		"expression": e.to_dict(),
+		"tests": [t.to_dict() for t in e.tests],
+	}), 200
 
 # ------------------------------
 # Routes: Parsing & Evaluate

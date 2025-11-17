@@ -39,7 +39,10 @@
 				<div class="row">
 					<div class="flex between">
 						<h2>Tests</h2>
-						<button id="addTestBtn" class="btn">＋ Add test</button>
+						<div id="testButtons">
+							<button id="addTestBtn" class="btn">＋ Add test</button>
+							<button id="sourceJqlBtn" class="btn">Source via JQL</button>
+						</div>
 					</div>
 					<div id="fallback" class="fallback hidden"></div>
 					<table id="testsTable" class="tests">
@@ -65,6 +68,34 @@
 			</section>
 		</main>
 	</div>
+
+	<!-- JQL Modal -->
+	<div id="jqlModal" class="modal hidden">
+		<div class="modal-content">
+			<h2>Source Tests via JQL</h2>
+			<div class="modal-section">
+				<label>TRUE JQL Query (will fetch 20 issues)</label>
+				<textarea id="jqlTrueQuery" class="input" placeholder="e.g., project = TEST and resolution != Unresolved"></textarea>
+			</div>
+			<div class="modal-section">
+				<label>TRUE Help Text</label>
+				<input id="jqlTrueHelp" class="input" placeholder="e.g., Issue has a resolution" />
+			</div>
+			<div class="modal-section">
+				<label>FALSE JQL Query (will fetch 20 issues)</label>
+				<textarea id="jqlFalseQuery" class="input" placeholder="e.g., project = TEST and resolution = Unresolved"></textarea>
+			</div>
+			<div class="modal-section">
+				<label>FALSE Help Text</label>
+				<input id="jqlFalseHelp" class="input" placeholder="e.g., Issue doesn't have a resolution" />
+			</div>
+			<div class="modal-actions">
+				<button id="jqlCancelBtn" class="btn">Cancel</button>
+				<button id="jqlSubmitBtn" class="btn primary">Fetch Issues</button>
+			</div>
+		</div>
+	</div>
+
 	<script src="/static/app.js"></script>
 </body>
 </html>

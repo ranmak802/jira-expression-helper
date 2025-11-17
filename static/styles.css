@@ -71,5 +71,61 @@ label { display: block; color: var(--muted); margin-bottom: 8px; }
 .text-issue-key { width: 180px; background: unset; color: aliceblue; font-weight: bold; font-size: larger; padding: 6px;}
 .text-test-name { width: 100%; background: unset; color: aliceblue; font-weight: bold; font-size: larger; padding: 6px;}
 .tests input[type="checkbox"] { transform: scale(1.2); }
+.tests input[type="checkbox"]:disabled { opacity: 0.6; cursor: not-allowed; }
 .tests .delbtn { color: #fff; background: #3b0f16; border: 1px solid #5a1a22; }
 .tests .delbtn:hover { background: #5a1a22; }
+
+/* Button layout */
+#testButtons { display: flex; gap: 8px; }
+
+/* Modal */
+.modal {
+	position: fixed;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100%;
+	background: rgba(0, 0, 0, 0.7);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	z-index: 1000;
+}
+
+.modal-content {
+	background: var(--panel);
+	border: 1px solid #1f2733;
+	border-radius: 12px;
+	padding: 24px;
+	max-width: 600px;
+	width: 90%;
+	max-height: 80vh;
+	overflow-y: auto;
+}
+
+.modal-content h2 {
+	margin-top: 0;
+	color: var(--text);
+}
+
+.modal-section {
+	margin: 16px 0;
+}
+
+.modal-section label {
+	display: block;
+	color: var(--muted);
+	margin-bottom: 8px;
+}
+
+.modal-section textarea {
+	min-height: 80px;
+	font-family: ui-monospace, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
+.modal-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 12px;
+	margin-top: 24px;
+}
